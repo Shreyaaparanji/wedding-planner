@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e07597"/><stop offset="1" stop-color="#a8405f"/></linearGradient>
+<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="114" y1="200" x2="398" y2="384"><stop offset="0" stop-color="#fff3d6"/><stop offset=".5" stop-color="#f3cf7a"/><stop offset="1" stop-color="#d99a2b"/></linearGradient>
+<mask id="onR" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><circle cx="306" cy="292" r="92" fill="none" stroke="#fff" stroke-width="30"/></mask>
+</defs>
+<rect width="512" height="512" rx="112" fill="url(#bg)"/>
+<g fill="none" stroke="url(#gold)" stroke-width="30">
+<circle cx="206" cy="292" r="92"/>
+<circle cx="306" cy="292" r="92"/>
+</g>
+<path d="M222 201.4A92 92 0 0 1 281.4 239.2" fill="none" stroke="#a8405f" stroke-opacity=".55" stroke-width="42" mask="url(#onR)"/>
+<path d="M222 201.4A92 92 0 0 1 281.4 239.2" fill="none" stroke="url(#gold)" stroke-width="30"/>
+<g transform="translate(256 132)">
+<g fill="#fff">
+<ellipse cy="-26" rx="18" ry="28"/><ellipse cy="-26" rx="18" ry="28" transform="rotate(72)"/><ellipse cy="-26" rx="18" ry="28" transform="rotate(144)"/><ellipse cy="-26" rx="18" ry="28" transform="rotate(216)"/><ellipse cy="-26" rx="18" ry="28" transform="rotate(288)"/>
+</g>
+<circle r="12" fill="#f2b4c4"/>
+</g>
+</svg>
