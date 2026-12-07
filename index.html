@@ -358,7 +358,8 @@ let DB=null,rq=0,undoBuf=null,toastT=0;
    have accounts, or their usernames stop working. */
 const SUPA={url:'https://dbpzhuoffjmbwmuhbwjq.supabase.co',key:'sb_publishable_yYWmBkJFxFrXZNvqGMAz_Q_zVtU1r-p',userDomain:'shreyaaparanji.github.io'};
 const UNAME=/^[a-z0-9][a-z0-9._-]{2,29}$/;
-const toEmail=u=>norm(u).toLowerCase()+'@'+SUPA.userDomain;
+const cleanUser=u=>norm(u).toLowerCase().replace(/\s+/g,'').replace('@'+SUPA.userDomain,'');
+const toEmail=u=>cleanUser(u)+'@'+SUPA.userDomain;
 const uname=e=>{e=String(e||'');const d='@'+SUPA.userDomain;return e.endsWith(d)?e.slice(0,-d.length):e};
 const LKEY='wp-data-v1';
 function lsave(){try{localStorage.setItem(LKEY,JSON.stringify({events:S.events,items:S.items,guests:S.guests,meta:S.meta}))}catch(e){}}
@@ -926,8 +927,8 @@ function vAuth(){const u=SB&&SB.user,L=localPlan();
   return`<div class="welcome"><h2>${up?'Create your account':'Sign in to the wedding plan'}</h2><p>${up?'Pick a username and password. Use the username the family invited, and you\'ll see the plan straight away.':'The plan is shared with the family. Sign in with your username and password. You stay signed in on this device.'}</p>
     <form id="sb-signin" class="addrow" style="width:100%;max-width:560px" autocomplete="on"><input id="sb-user" name="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Username" aria-label="Username"><input id="sb-pass" type="password" name="password" required minlength="6" autocomplete="${up?'new-password':'current-password'}" placeholder="Password${up?' (6 or more characters)':''}" aria-label="Password"><button class="btn p" type="submit">${up?'Create account':'Sign in'}</button></form>
     <p class="hint">${up?'Already have an account?':'New here?'} <button type="button" class="btn s" data-act="sb-mode">${up?'Sign in instead':'Create an account'}</button></p></div>`}
-async function sbSignin(form){const f=new FormData(form),name=norm(f.get('username')).toLowerCase(),password=String(f.get('password')||''),up=!!S.signup,b=form.querySelector('button[type=submit]');
-  if(!UNAME.test(name)){toast('Usernames are 3 to 30 letters or numbers (dots, dashes and underscores are fine too), with no spaces.');return}
+async function sbSignin(form){const f=new FormData(form),name=cleanUser(f.get('username')),password=String(f.get('password')||''),up=!!S.signup,b=form.querySelector('button[type=submit]');
+  if(!UNAME.test(name)){toast('Usernames are 3 to 30 letters or numbers, like ravi or amma_k. Dots, dashes and underscores are fine; no @ or spaces.');return}
   if(password.length<6){toast('Use a password with at least 6 characters.');return}
   b.disabled=true;const lab=b.textContent;b.textContent=up?'Creating…':'Signing in…';
   const r=up?await SB.c.auth.signUp({email:toEmail(name),password}):await SB.c.auth.signInWithPassword({email:toEmail(name),password});
@@ -959,7 +960,7 @@ function shareForm(){const u=SB.user,own=SB.role==='owner',L=localPlan(),link=lo
     list.addEventListener('click',async e=>{const r=e.target.closest('[data-sbrm]'),c=e.target.closest('[data-sbun]');
       if(r){r.disabled=true;const{error}=await SB.c.from('plan_members').delete().match({plan_id:SB.plan,user_id:r.dataset.sbrm});if(error)sbErr(error);else toast('Removed from the plan');load()}
       if(c){c.disabled=true;const{error}=await SB.c.from('plan_invites').delete().match({plan_id:SB.plan,email:c.dataset.sbun});if(error)sbErr(error);load()}});
-    const add=$('#sb-inv-add',b);if(add)add.addEventListener('click',async()=>{const nm=norm($('#sb-inv',b).value).toLowerCase(),em=toEmail(nm);if(!UNAME.test(nm)){toast('Usernames are 3 to 30 letters or numbers (dots, dashes and underscores are fine too), with no spaces.');return}
+    const add=$('#sb-inv-add',b);if(add)add.addEventListener('click',async()=>{const nm=cleanUser($('#sb-inv',b).value),em=toEmail(nm);if(!UNAME.test(nm)){toast('Usernames are 3 to 30 letters or numbers, like ravi or amma_k. Dots, dashes and underscores are fine; no @ or spaces.');return}
       add.disabled=true;const{error}=await SB.c.from('plan_invites').insert({plan_id:SB.plan,email:em,role:$('#sb-inv-role',b).value});add.disabled=false;
       if(error&&error.code==='23505'){toast(nm+' is already invited.');return}if(error){sbErr(error);return}$('#sb-inv',b).value='';toast('Invited '+nm+'. Send them the app link.');load()});
     const pw=$('#sb-pw-go',b);pw.addEventListener('click',()=>sbPassword(pw,$('#sb-pw',b)));
