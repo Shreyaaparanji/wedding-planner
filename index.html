@@ -104,7 +104,9 @@ input[type=checkbox].ck:checked{background:var(--leaf) url("data:image/svg+xml,%
 input[type=checkbox].ck:disabled{cursor:default;opacity:.7}
 .evs{columns:3 270px;column-gap:18px}
 .ev{break-inside:avoid;margin:0 0 18px;width:100%;border:0;border-radius:22px;padding:0;background:var(--card);text-align:left;cursor:pointer;overflow:hidden;display:block;box-shadow:var(--sh2);transition:transform .2s}
-.ev:hover{transform:translateY(-2px)}
+@media(hover:hover){.ev:hover{transform:translateY(-2px)}}
+button,a,input,select,label{-webkit-tap-highlight-color:transparent}
+button,a,label,select,input[type=checkbox]{touch-action:manipulation}
 .cover{position:relative;display:block;color:#3d2a30}
 .cover img{display:block;width:100%;height:auto;max-height:360px;object-fit:cover}
 .cover .art{display:block;height:var(--h,130px)}
@@ -151,7 +153,7 @@ input[type=checkbox].ck:disabled{cursor:default;opacity:.7}
 .thumbs img{width:46px;height:46px;object-fit:cover;border-radius:10px}
 #sheet{position:fixed;inset:0;z-index:50;display:grid;place-items:center}
 #sheet .scrim{position:absolute;inset:0;background:rgba(40,15,25,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
-.panel{position:relative;background:var(--card);border-radius:26px;width:min(680px,94vw);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(60,10,30,.25)}
+.panel{position:relative;background:var(--card);border-radius:26px;width:min(680px,94vw);max-height:90vh;max-height:90dvh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(60,10,30,.25)}
 .panel>header{display:flex;justify-content:space-between;align-items:center;padding:18px 22px 10px}
 .panel>header h2{font-size:30px}
 .x{border:0;background:var(--panel);border-radius:50%;width:38px;height:38px;font-size:24px;line-height:1;cursor:pointer;color:var(--muted)}
@@ -205,6 +207,69 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 .mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--panel);border-radius:16px;padding:8px}
 .mrow .mn{grid-column:1/-1}
 .mrow .rm{justify-self:end}
+/* compact header so the content starts higher on a phone */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:start}
+.hero>div:first-child{display:contents}
+.hero h1{grid-column:1;grid-row:1;align-self:center}
+.count{grid-column:2;grid-row:1}
+.hero .sub,.hbtns{grid-column:1/-1}
+.hero h1{font-size:clamp(34px,10vw,44px);line-height:1}
+.hero .sub{font-size:14.5px;margin-top:4px}
+.hbtns{margin-top:10px;gap:6px}
+.hb{min-height:44px;padding:8px 14px;font-size:14px}
+.count{width:80px;height:80px}
+.count .n{font-size:30px}
+.count .l{font-size:11.5px}
+.banner{font-size:13.5px;padding:9px 14px;border-radius:14px}
+.vh h2{font-size:32px}
+.vh .acts .btn{flex:1 1 auto}
+.vh>div:first-child{flex:1 1 100%}
+.vh>div:first-child:last-child,.vh>h2:first-child{flex:initial}
+/* two-up figure cards instead of one long column */
+.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.kpi{padding:12px 14px;border-radius:16px}
+.kpi .k{font-size:13px}
+.kpi .v{font-size:22px;white-space:normal;overflow-wrap:anywhere}
+.kpi .d{font-size:12.5px}
+.card{padding:16px;border-radius:18px}
+.card h3{font-size:24px}
+.grid2>*,.ppl>.card,.ev{margin-bottom:14px}
+/* filters: search on its own line, dropdowns two per row */
+.filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.filters input[type=search]{grid-column:1/-1}
+.filters select{width:100%;min-height:44px}
+.vh .filters{display:flex}
+/* bigger tap targets: 44px is the comfortable minimum for a thumb */
+.btn{min-height:44px}
+.btn.s{min-height:40px;padding:6px 14px}
+.seg button{min-height:40px;padding:6px 16px}
+.rsvp{min-height:40px;padding:6px 14px}
+.x{width:44px;height:44px}
+.rm{width:44px;height:44px}
+.checks label{min-height:44px}
+input[type=checkbox].ck{width:44px;height:44px;margin:-9px;border:9px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--rose) 55%,var(--line))}
+input[type=checkbox].ck:checked{border-color:transparent;background-clip:padding-box;box-shadow:inset 0 0 0 2px var(--leaf)}
+.pi{padding:3px 0}
+#view>p>a[href="#events"]{display:inline-block;padding:10px 0}
+/* task rows: amount sits under the title so long titles get the full width */
+.task{grid-template-columns:auto minmax(0,1fr);column-gap:12px}
+.task .tp{grid-column:2;text-align:left}
+.task .tp:empty{display:none}
+.task .tp small{display:inline;margin-left:6px}
+.ppl .card h3{flex-wrap:wrap}
+.ppl .card h3 small{white-space:nowrap}
+.ev .nums b{font-size:16px}
+.panel>header{padding:16px 18px 8px}
+.sbody{padding:8px 18px 16px}
+.panel>footer{padding-left:18px;padding-right:18px}
+}
+@media(max-width:360px){
+.hero h1{font-size:32px}
+.count{width:70px;height:70px}
+.count .n{font-size:26px}
+.kpi .v{font-size:20px}
+nav.tabs a{font-size:10.5px}
+.panel>footer .btn{padding:9px 14px}
 }
 @media(prefers-reduced-motion:no-preference){.sway{transform-box:fill-box;transform-origin:50% 0;animation:sw 6s ease-in-out infinite alternate}@keyframes sw{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}}
 @media(prefers-reduced-motion:reduce){.ev{transition:none}}
