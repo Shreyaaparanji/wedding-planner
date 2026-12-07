@@ -347,7 +347,7 @@ let DB=null,rq=0,undoBuf=null,toastT=0;
    sign in and edit one plan together. Both values are meant to be public; the database's
    row-level security decides who can read or change anything. Leave empty to keep the plan
    in this browser only. Set google:true only after turning on Google sign-in in Supabase. */
-const SUPA={url:'',key:'',google:false};
+const SUPA={url:'https://dbpzhuoffjmbwmuhbwjq.supabase.co',key:'sb_publishable_yYWmBkJFxFrXZNvqGMAz_Q_zVtU1r-p',google:false};
 const LKEY='wp-data-v1';
 function lsave(){try{localStorage.setItem(LKEY,JSON.stringify({events:S.events,items:S.items,guests:S.guests,meta:S.meta}))}catch(e){}}
 function lload(){try{const d=JSON.parse(localStorage.getItem(LKEY)||'{}');['events','items','guests'].forEach(k=>{if(Array.isArray(d[k]))S[k]=d[k]});if(d.meta)S.meta=d.meta}catch(e){}}
