@@ -178,6 +178,9 @@ button,a,label,select,input[type=checkbox]{touch-action:manipulation}
 .insp .it img{display:block;width:120px;height:120px;object-fit:cover;border-radius:12px}
 .insp .it .rm{position:absolute;top:0;right:0;height:34px}
 .addrow{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.mem{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.mem .em{flex:1 1 180px;overflow-wrap:anywhere}
+.addrow select,.mem select{border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:var(--bg);font-size:16px;min-height:42px;color:var(--ink)}
 .addrow input{flex:1 1 220px;border:1px solid var(--line);border-radius:999px;padding:8px 14px;background:var(--bg);font-size:16px;min-height:42px}
 .checks{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
 .checks label{display:flex;gap:8px;align-items:center;background:var(--panel);border-radius:999px;padding:7px 14px;cursor:pointer}
@@ -284,6 +287,7 @@ nav.tabs a{font-size:10.5px}
       <div class="hbtns">
         <button class="hb" data-act="meta" type="button">Wedding details</button>
         <button class="hb" data-act="backup" type="button">Backup</button>
+        <button class="hb" data-act="share" type="button" id="hb-share" hidden>Family &amp; sign-in</button>
       </div>
     </div>
     <div class="count" id="h-count"></div>
@@ -339,6 +343,11 @@ const S={events:[],items:[],guests:[],meta:{},ready:false,mode:'loading',ro:fals
 let DB=null,rq=0,undoBuf=null,toastT=0;
 
 /* ---------- storage ---------- */
+/* Shared plan: paste your Supabase project's URL and anon (publishable) key here to let family
+   sign in and edit one plan together. Both values are meant to be public; the database's
+   row-level security decides who can read or change anything. Leave empty to keep the plan
+   in this browser only. Set google:true only after turning on Google sign-in in Supabase. */
+const SUPA={url:'',key:'',google:false};
 const LKEY='wp-data-v1';
 function lsave(){try{localStorage.setItem(LKEY,JSON.stringify({events:S.events,items:S.items,guests:S.guests,meta:S.meta}))}catch(e){}}
 function lload(){try{const d=JSON.parse(localStorage.getItem(LKEY)||'{}');['events','items','guests'].forEach(k=>{if(Array.isArray(d[k]))S[k]=d[k]});if(d.meta)S.meta=d.meta}catch(e){}}
@@ -346,11 +355,13 @@ function dbErr(e){const c=e&&e.code;if(c==='invalid_argument'&&!S.ro){S.ro=true;
 async function put(coll,id,data){
   if(S.ro){toast('This plan is view only for you.');return false}
   const body={...data};delete body.id;body.updatedAt=Date.now();
+  if(sbOn())return sbWrite(coll,coll==='meta'?'wedding':id,body);
   if(DB){try{await (coll==='meta'?DB.doc('meta/wedding'):DB.collection(coll).doc(id)).set(body);return true}catch(e){dbErr(e);return false}}
   if(coll==='meta')S.meta=body;else{const a=S[coll],i=a.findIndex(x=>x.id===id);const row={...body,id};if(i<0)a.push(row);else a[i]=row}
   lsave();render();return true}
 async function del(coll,id){
   if(S.ro){toast('This plan is view only for you.');return false}
+  if(sbOn())return sbWrite(coll,id,null);
   if(DB){try{await DB.collection(coll).doc(id).delete();return true}catch(e){dbErr(e);return false}}
   S[coll]=S[coll].filter(x=>x.id!==id);lsave();render();return true}
 
@@ -386,6 +397,7 @@ function drawThor(){const s=$('#thor');const W=s.clientWidth||900,H=s.clientHeig
   s.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><path d="${vine}" fill="none" stroke="#9cc0a3" stroke-width="2"/><g fill="#fffdfb" stroke="#e7c3cb" stroke-width=".8">${buds}${strands}</g>${roses}</svg>`}
 const thorRO=new ResizeObserver(drawThor);thorRO.observe($('#thor'));
 function renderHeader(){const m=S.meta||{};
+  $('#hb-share').hidden=!(SB&&SB.user&&SB.plan);$$('.hb[data-act=meta],.hb[data-act=backup]').forEach(b=>b.hidden=!!SB&&!sbOn());
   $('#h-names').textContent=m.couple||'Our Wedding';
   const sub=$('#h-sub');sub.textContent='';
   if(m.date){const b=document.createElement('b');b.textContent=fmtD(m.date,true);sub.append(b);if(m.venue)sub.append(' at '+m.venue)}else sub.textContent='Add your wedding date to start the countdown';
@@ -393,7 +405,7 @@ function renderHeader(){const m=S.meta||{};
   c.innerHTML=m.date?(d>0?`<span class="n">${d}</span><span class="l">${d===1?'day':'days'}<br>to go</span>`:d===0?`<span class="n">Today</span><span class="l">Shubha<br>vivaaha</span>`:`<span class="l">Married ${-d} ${d===-1?'day':'days'} ago</span>`):'';}
 
 /* ---------- views ---------- */
-const route=()=>(location.hash||'#home').slice(1);
+const route=()=>{const h=(location.hash||'#home').slice(1);return h.includes('=')?'home':h};
 function bars(segs,total){if(!total)return'<div class="bar"><i class="e" style="flex:1"></i></div>';return`<div class="bar">${segs.filter(s=>s[0]>0).map(s=>`<i style="flex:${s[0]};background:${s[1]}" title="${esc(s[2])}: ${s[0]}"></i>`).join('')}</div>`}
 function banner(){let h='';
   if(S.mode==='local')h+=inClaude?'<div class="banner">Saved on this device only. Open this page in Claude to share one plan with family.</div>':'<div class="banner">Your plan is saved in this browser only. Use Backup to keep a copy or to move it to another phone or computer.</div>';
@@ -568,6 +580,7 @@ function doRender(){
   const a=document.activeElement,fid=a&&a.id&&$('#view').contains(a)?a.id:null,sel=fid&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null;
   const v=$('#view');
   if(!S.ready){v.innerHTML='<p class="empty">Loading your wedding plan…</p>';return}
+  if(S.mode==='signin'||S.mode==='noplan'||S.mode==='sb-error'){v.innerHTML=vAuth();document.body.classList.remove('ro');if(fid){const n=document.getElementById(fid);if(n)n.focus()}return}
   v.innerHTML=r.startsWith('event-')?vEvent(r.slice(6)):r==='events'?vEvents():r==='tasks'?vTasks():r==='people'?vPeople():r==='ideas'?vIdeas():r==='guests'?vGuests():vHome();
   $('#dl-people').innerHTML=people().map(p=>`<option value="${esc(p)}">`).join('');
   $('#dl-groups').innerHTML=[...new Set(S.guests.map(g=>norm(g.group)).filter(Boolean))].map(p=>`<option value="${esc(p)}">`).join('');
@@ -781,6 +794,12 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   else if(a==='go'){location.hash='#'+t.dataset.h}
   else if(a==='meta')metaForm();
   else if(a==='backup')backupForm();
+  else if(a==='share'){if(sbOn())shareForm()}
+  else if(a==='sb-signout'){closeSheet();sbStop();await SB.c.auth.signOut();SB.user=null;sbBlank('signin')}
+  else if(a==='sb-retry'){if(SB&&SB.user)sbStart();else location.reload()}
+  else if(a==='sb-create')sbCreate(t);
+  else if(a==='sb-again'){S.sent='';doRender()}
+  else if(a==='sb-google')SB.c.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
   else if(S.ro&&/^(add|presets|bulk|rsvp)/.test(a)){toast('This plan is view only for you.')}
   else if(a==='add-event')eventForm();
   else if(a==='edit-event')eventForm(id);
@@ -806,12 +825,134 @@ const onSearch=e=>{const t=e.target;if(!(t.dataset.f==='q'||t.dataset.g==='q')||
   clearTimeout(searchT);searchT=setTimeout(()=>{if(t.dataset.f==='q')S.f.q=t.value;else S.g.q=t.value;doRender()},350)};
 document.addEventListener('input',onSearch);document.addEventListener('compositionend',onSearch);
 
+/* ---------- shared plan on Supabase ---------- */
+const SUPA_JS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
+const ROLES={owner:'Owner',editor:'Can edit',viewer:'Can only view'};
+let SB=null;
+const sbOn=()=>!!(SB&&SB.plan);
+const loadJs=src=>new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=()=>{sc.remove();rej(new Error('script'))};document.head.append(sc)});
+function localPlan(){try{const d=JSON.parse(localStorage.getItem(LKEY)||'{}'),o={events:[],items:[],guests:[]};['events','items','guests'].forEach(k=>{if(Array.isArray(d[k]))o[k]=d[k].filter(x=>x&&x.id)});o.meta=d.meta&&typeof d.meta==='object'?d.meta:null;o.n=o.events.length+o.items.length+o.guests.length;return o}catch(e){return{events:[],items:[],guests:[],meta:null,n:0}}}
+const localSummary=L=>[plural(L.events.length,'event'),plural(L.items.length,'task'),plural(L.guests.length,'guest')].join(', ');
+function sbErr(e){const c=e&&e.code,m=String(e&&e.message||'');
+  if(c==='42501'||/row-level security/i.test(m)){S.ro=true;render();toast('You can view this plan but not change it.')}
+  else if(/jwt|session|refresh token/i.test(m))toast('Please sign in again to save changes.');
+  else toast('Could not save. Check your connection and try again.')}
+function sbLocal(coll,id,body){
+  if(coll==='meta'){const prev=S.meta;S.meta=body?{...body}:{};return prev}
+  const a=[...S[coll]],i=a.findIndex(x=>x.id===id),prev=i<0?null:a[i];
+  if(body){const row={...body,id};if(i<0)a.push(row);else a[i]=row}else if(i>=0)a.splice(i,1);
+  S[coll]=a;return prev}
+async function sbWrite(coll,id,body){
+  const k=coll+'/'+id,prev=sbLocal(coll,id,body),stamp=body?body.updatedAt:Date.now();SB.pending.set(k,stamp);render();
+  const q=SB.c.from('entries'),r=body?await q.upsert({plan_id:SB.plan,kind:coll,id,data:body}):await q.delete().match({plan_id:SB.plan,kind:coll,id});
+  if(SB.pending.get(k)===stamp)SB.pending.delete(k);
+  if(r.error){sbLocal(coll,id,prev);render();sbErr(r.error);return false}
+  return true}
+function sbApply(row,deleted){if(!row||row.plan_id!==SB.plan||!row.kind||!row.id)return;
+  const c=row.kind,k=c+'/'+row.id,p=SB.pending.get(k);
+  if(p&&!deleted&&num(row.data&&row.data.updatedAt)<p)return; // an older echo of our own quick edits
+  if(c==='meta'){if(row.id==='wedding')S.meta=deleted?{}:{...row.data}}
+  else if(S[c])sbLocal(c,row.id,deleted?null:row.data);
+  render()}
+async function sbLoad(){const rows=[];
+  for(let f=0;;f+=1000){const{data,error}=await SB.c.from('entries').select('kind,id,data').eq('plan_id',SB.plan).order('kind').order('id').range(f,f+999);
+    if(error)throw error;rows.push(...data);if(data.length<1000)break}
+  const n={events:[],items:[],guests:[]};let meta={};
+  rows.forEach(r=>{if(r.kind==='meta'){if(r.id==='wedding')meta=r.data||{}}else if(n[r.kind])n[r.kind].push({...r.data,id:r.id})});
+  Object.assign(S,n);S.meta=meta}
+async function sbRefresh(){if(!sbOn())return;const pid=SB.plan;
+  try{await sbLoad();if(SB.plan!==pid)return;S.slow=false;S.ready=true;SB.at=Date.now()}catch(e){S.slow=true;S.ready=true}render()}
+function sbStop(){if(SB&&SB.ch){SB.c.removeChannel(SB.ch);SB.ch=null}}
+function sbBlank(mode){sbStop();SB.plan=null;SB.role=null;S.events=[];S.items=[];S.guests=[];S.meta={};S.ro=false;S.slow=false;S.mode=mode;S.ready=true;render()}
+async function sbOpen(pid,role){
+  sbStop();SB.plan=pid;SB.role=role;SB.live=null;S.ro=role==='viewer';S.mode='sb';try{localStorage.setItem('wp-plan',pid)}catch(e){}
+  const f={schema:'public',table:'entries',filter:'plan_id=eq.'+pid};
+  SB.ch=SB.c.channel('plan-'+pid)
+    .on('postgres_changes',{event:'INSERT',...f},p=>sbApply(p.new))
+    .on('postgres_changes',{event:'UPDATE',...f},p=>sbApply(p.new))
+    .on('postgres_changes',{event:'DELETE',schema:'public',table:'entries'},p=>sbApply(p.old,true))
+    .subscribe(st=>{if(st==='SUBSCRIBED'){if(SB.live!==true)sbRefresh();SB.live=true}else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT'){SB.live=false}});
+  await sbRefresh()}
+async function sbStart(){S.mode='sb-loading';S.ready=false;render();
+  try{await SB.c.rpc('accept_invites');
+    const{data,error}=await SB.c.from('plan_members').select('plan_id,role').eq('user_id',SB.user.id).order('added_at');if(error)throw error;
+    if(!data.length){sbBlank('noplan');return}
+    let want=null;try{want=localStorage.getItem('wp-plan')}catch(e){}
+    const m=data.find(x=>x.plan_id===want)||data[0];await sbOpen(m.plan_id,m.role)}
+  catch(e){sbBlank('sb-error')}}
+async function sbAuth(ev,s){const u=s&&s.user;
+  if(/[#&](access_token|error)=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search+'#home');
+  if(!u){SB.user=null;sbBlank('signin');return}
+  if(SB.user&&SB.user.id===u.id){SB.user=u;return}
+  SB.user=u;S.sent='';await sbStart()}
+async function sbBoot(){S.mode='sb-loading';
+  const hp=new URLSearchParams(location.hash.slice(1)),he=hp.get('error_code')||hp.get('error');
+  try{if(!window.supabase)await loadJs(SUPA_JS)}catch(e){SB={pending:new Map()};sbBlank('sb-error');return}
+  const c=window.supabase.createClient(SUPA.url,SUPA.key,{auth:{flowType:'implicit',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  SB={c,user:null,plan:null,role:null,ch:null,pending:new Map(),at:0};
+  if(he){history.replaceState(null,'',location.pathname+location.search+'#home');toast(/expired/.test(he+hp.get('error_description'))?'That sign-in link has expired or was already used. Ask for a new one.':'Could not sign in with that link. Ask for a new one.')}
+  c.auth.onAuthStateChange((ev,s)=>{if(ev==='INITIAL_SESSION'||ev==='SIGNED_IN'||ev==='SIGNED_OUT'||ev==='USER_UPDATED')setTimeout(()=>sbAuth(ev,s),0)});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sbOn()&&Date.now()-SB.at>60e3)sbRefresh()})}
+async function sbBulk(rows){for(let i=0;i<rows.length;i+=200){const{error}=await SB.c.from('entries').upsert(rows.slice(i,i+200));if(error)throw error}}
+const localRows=(pid,L,skip)=>[...['events','items','guests'].flatMap(k=>L[k].filter(x=>!(skip&&skip.has(k+'/'+x.id))).map(x=>{const d={...x};delete d.id;return{plan_id:pid,kind:k,id:String(x.id),data:d}})),
+  ...(L.meta&&!(skip&&skip.has('meta/wedding'))?[{plan_id:pid,kind:'meta',id:'wedding',data:L.meta}]:[])];
+async function sbCreate(btn){btn.disabled=true;btn.textContent='Starting the plan…';const L=localPlan();
+  try{const{data:pid,error}=await SB.c.rpc('create_plan',{p_name:(L.meta&&L.meta.couple)||'Our wedding'});if(error)throw error;
+    if(L.n||L.meta)await sbBulk(localRows(pid,L));
+    await sbOpen(pid,'owner');toast(L.n?'Shared plan started with what was saved on this device.':'Shared plan started. Invite family from "Family & sign-in".')}
+  catch(e){btn.disabled=false;btn.textContent='Start a new shared plan';toast('Could not start the plan. Check your connection and try again.')}}
+async function sbCopyLocal(btn){const L=localPlan();btn.disabled=true;btn.textContent='Adding…';
+  const have=new Set([...['events','items','guests'].flatMap(k=>S[k].map(x=>k+'/'+x.id)),...(S.meta&&Object.keys(S.meta).length?['meta/wedding']:[])]);
+  const rows=localRows(SB.plan,L,have);
+  try{if(rows.length)await sbBulk(rows);await sbRefresh();closeSheet();toast(rows.length?`Added ${plural(rows.length,'entry','entries')} from this device.`:'Everything on this device is already in the shared plan.')}
+  catch(e){btn.disabled=false;btn.textContent='Add to the shared plan';sbErr(e)}}
+function vAuth(){const u=SB&&SB.user,L=localPlan();
+  if(S.mode==='sb-error')return`<div class="welcome"><h2>Can't reach the shared plan</h2><p>Check your internet connection and try again. Your plan is safe.</p><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" data-act="sb-retry">Try again</button></div></div>`;
+  if(S.mode==='noplan')return`<div class="welcome"><h2>You're signed in</h2><p>Signed in as <b>${esc(u&&u.email)}</b>, but this email isn't part of a wedding plan yet. If someone in the family already started one, ask them to invite this email address from "Family &amp; sign-in", then tap Check again.</p>
+    <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="sb-retry">Check again</button><button class="btn p" data-act="sb-create">Start a new shared plan</button><button class="btn" data-act="sb-signout">Sign out</button></div>
+    ${L.n?`<p class="hint">This device has ${esc(localSummary(L))} saved from before. Starting a new plan copies them into it.</p>`:''}</div>`;
+  if(S.sent)return`<div class="welcome"><h2>Check your email</h2><p>We sent a sign-in link to <b>${esc(S.sent)}</b>. Open it on this phone or computer and you'll come straight back here, signed in. It can take a minute, so check Spam too.</p>
+    <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="sb-again">Use a different email</button></div></div>`;
+  return`<div class="welcome"><h2>Sign in to the wedding plan</h2><p>The plan is shared with the family. Enter your email and we'll send you a link to sign in. No password needed, and you stay signed in on this device.</p>
+    <form id="sb-signin" class="addrow" style="width:100%;max-width:560px"><input id="sb-email" type="email" name="email" required autocomplete="email" inputmode="email" placeholder="you@example.com" aria-label="Your email"><button class="btn p" type="submit">Email me a link</button></form>
+    ${SUPA.google?'<button class="btn" data-act="sb-google">Continue with Google</button>':''}</div>`}
+async function sbSignin(form){const email=norm(new FormData(form).get('email')).toLowerCase(),b=form.querySelector('button');if(!email)return;b.disabled=true;b.textContent='Sending…';
+  const{error}=await SB.c.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
+  if(error){b.disabled=false;b.textContent='Email me a link';toast(error.status===429||/rate|security purposes/i.test(error.message)?'Too many sign-in emails just now. Wait a few minutes and try again.':'Could not send the email. Check the address and try again.');return}
+  S.sent=email;render()}
+function memRow(x,own,me){const self=x.user_id===me;
+  return`<li class="mem"><span class="em">${esc(x.email||'')}${self?' <span class="chip">You</span>':''}</span>${own&&!self&&x.role!=='owner'?`<select data-sbrole="${esc(x.user_id)}" aria-label="Access for ${esc(x.email)}">${['editor','viewer'].map(r=>`<option value="${r}" ${r===x.role?'selected':''}>${ROLES[r]}</option>`).join('')}</select><button type="button" class="btn s" data-sbrm="${esc(x.user_id)}">Remove</button>`:`<span class="chip">${ROLES[x.role]||esc(x.role)}</span>`}</li>`}
+function shareForm(){const u=SB.user,own=SB.role==='owner',L=localPlan(),link=location.origin+location.pathname;
+  openSheet({title:'Family & sign-in',noSave:true,body:
+   `<p class="hint" style="font-size:15px">Signed in as <b>${esc(u.email)}</b> (${esc(ROLES[SB.role]||SB.role)}). Changes anyone makes show up for everyone right away.</p>
+    <div class="sec"><h3>People in this plan</h3></div><ul class="list" id="sb-mem" style="grid-column:1/-1"><li class="hint">Loading…</li></ul>
+    ${own?`<div class="sec"><h3>Invite family</h3></div><p class="hint">Add their email, then send them the app link. They sign in with that email and join this plan.</p>
+     <div class="addrow"><input type="email" id="sb-inv" placeholder="Their email" aria-label="Email to invite" autocomplete="off"><select id="sb-inv-role" aria-label="Access">${['editor','viewer'].map(r=>`<option value="${r}">${ROLES[r]}</option>`).join('')}</select><button type="button" class="btn p" id="sb-inv-add">Invite</button></div>
+     <div class="addrow"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Our wedding plan: '+link+'\nSign in with your email to see and update it.')}">Send app link on WhatsApp</a></div>`:''}
+    ${!S.ro&&L.n?`<div class="sec"><h3>Plan saved on this device</h3></div><p class="hint">This browser still has ${esc(localSummary(L))} from before sharing. Add anything that isn't in the shared plan yet. Nothing already shared is changed.</p><div class="addrow"><button type="button" class="btn" id="sb-copy">Add to the shared plan</button></div>`:''}
+    <div class="addrow" style="margin-top:8px"><button type="button" class="btn" data-act="sb-signout">Sign out</button></div>`,
+   init:b=>{const list=$('#sb-mem',b);
+    const load=async()=>{const[m,i]=await Promise.all([SB.c.from('plan_members').select('user_id,email,role').eq('plan_id',SB.plan).order('added_at'),own?SB.c.from('plan_invites').select('email,role').eq('plan_id',SB.plan).order('created_at'):{data:[]}]);
+      if(!list.isConnected)return;if(m.error){list.innerHTML='<li class="hint">Could not load. Check your connection.</li>';return}
+      list.innerHTML=m.data.map(x=>memRow(x,own,u.id)).join('')+(i.data||[]).map(x=>`<li class="mem"><span class="em">${esc(x.email)}</span><span class="chip">Invited, ${esc(ROLES[x.role].toLowerCase())}</span><button type="button" class="btn s" data-sbun="${esc(x.email)}">Cancel</button></li>`).join('')};
+    load();
+    list.addEventListener('change',async e=>{const s=e.target.closest('[data-sbrole]');if(!s)return;const{error}=await SB.c.from('plan_members').update({role:s.value}).match({plan_id:SB.plan,user_id:s.dataset.sbrole});if(error)sbErr(error);else toast('Access updated');load()});
+    list.addEventListener('click',async e=>{const r=e.target.closest('[data-sbrm]'),c=e.target.closest('[data-sbun]');
+      if(r){r.disabled=true;const{error}=await SB.c.from('plan_members').delete().match({plan_id:SB.plan,user_id:r.dataset.sbrm});if(error)sbErr(error);else toast('Removed from the plan');load()}
+      if(c){c.disabled=true;const{error}=await SB.c.from('plan_invites').delete().match({plan_id:SB.plan,email:c.dataset.sbun});if(error)sbErr(error);load()}});
+    const add=$('#sb-inv-add',b);if(add)add.addEventListener('click',async()=>{const em=norm($('#sb-inv',b).value).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Enter an email address.');return}
+      add.disabled=true;const{error}=await SB.c.from('plan_invites').insert({plan_id:SB.plan,email:em,role:$('#sb-inv-role',b).value});add.disabled=false;
+      if(error&&error.code==='23505'){toast(em+' is already invited.');return}if(error){sbErr(error);return}$('#sb-inv',b).value='';toast('Invited '+em+'. Send them the app link.');load()});
+    const cp=$('#sb-copy',b);if(cp)cp.addEventListener('click',()=>sbCopyLocal(cp))}})}
+document.addEventListener('submit',e=>{if(e.target.id==='sb-signin'){e.preventDefault();sbSignin(e.target)}});
+
 /* ---------- boot ---------- */
 async function boot(){
   doRender();
   const C=window.claude;let db=null,user=null;
   if(C&&typeof C.use==='function'){try{[db,user]=await Promise.all([C.use('db'),C.use('user')])}catch(e){}}
   if(C&&typeof C.use==='function'){C.use('assets').then(a=>{S.assets=a}).catch(()=>{});C.use('downloads').then(d=>{S.dl=d}).catch(()=>{});C.use('sample').then(x=>{S.sample=x}).catch(()=>{})}
+  if(!db&&SUPA.url&&SUPA.key){sbBoot();return}
   if(!db){lload();S.mode='local';S.ready=true;doRender();return}
   DB=db;S.mode='db';
   if(user){try{if(await user.can('data.write')===false)S.ro=true}catch(e){}}
