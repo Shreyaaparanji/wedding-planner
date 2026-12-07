@@ -350,11 +350,16 @@ const S={events:[],items:[],guests:[],meta:{},ready:false,mode:'loading',ro:fals
 let DB=null,rq=0,undoBuf=null,toastT=0;
 
 /* ---------- storage ---------- */
-/* Shared plan: paste your Supabase project's URL and anon (publishable) key here to let family
-   sign in and edit one plan together. Both values are meant to be public; the database's
-   row-level security decides who can read or change anything. Leave empty to keep the plan
-   in this browser only. Set google:true only after turning on Google sign-in in Supabase. */
-const SUPA={url:'https://dbpzhuoffjmbwmuhbwjq.supabase.co',key:'sb_publishable_yYWmBkJFxFrXZNvqGMAz_Q_zVtU1r-p',google:false};
+/* Shared plan: your Supabase project's URL and anon (publishable) key let family sign in with a
+   username and password and edit one plan together. Both values are meant to be public; the
+   database's row-level security decides who can read or change anything. Leave them empty to
+   keep the plan in this browser only. Supabase accounts need an email address, so each username
+   is stored as username@userDomain. No email is ever sent to it; don't change it once people
+   have accounts, or their usernames stop working. */
+const SUPA={url:'https://dbpzhuoffjmbwmuhbwjq.supabase.co',key:'sb_publishable_yYWmBkJFxFrXZNvqGMAz_Q_zVtU1r-p',userDomain:'shreyaaparanji.github.io'};
+const UNAME=/^[a-z0-9][a-z0-9._-]{2,29}$/;
+const toEmail=u=>norm(u).toLowerCase()+'@'+SUPA.userDomain;
+const uname=e=>{e=String(e||'');const d='@'+SUPA.userDomain;return e.endsWith(d)?e.slice(0,-d.length):e};
 const LKEY='wp-data-v1';
 function lsave(){try{localStorage.setItem(LKEY,JSON.stringify({events:S.events,items:S.items,guests:S.guests,meta:S.meta}))}catch(e){}}
 function lload(){try{const d=JSON.parse(localStorage.getItem(LKEY)||'{}');['events','items','guests'].forEach(k=>{if(Array.isArray(d[k]))S[k]=d[k]});if(d.meta)S.meta=d.meta}catch(e){}}
@@ -805,8 +810,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act]
   else if(a==='sb-signout'){closeSheet();sbStop();await SB.c.auth.signOut();SB.user=null;sbBlank('signin')}
   else if(a==='sb-retry'){if(SB&&SB.user)sbStart();else location.reload()}
   else if(a==='sb-create')sbCreate(t);
-  else if(a==='sb-again'){S.sent='';doRender()}
-  else if(a==='sb-google')SB.c.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+  else if(a==='sb-mode'){S.signup=!S.signup;doRender()}
   else if(S.ro&&/^(add|presets|bulk|rsvp)/.test(a)){toast('This plan is view only for you.')}
   else if(a==='add-event')eventForm();
   else if(a==='edit-event')eventForm(id);
@@ -891,7 +895,7 @@ async function sbAuth(ev,s){const u=s&&s.user;
   if(/[#&](access_token|error)=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search+'#home');
   if(!u){SB.user=null;sbBlank('signin');return}
   if(SB.user&&SB.user.id===u.id){SB.user=u;return}
-  SB.user=u;S.sent='';await sbStart()}
+  SB.user=u;S.signup=false;await sbStart()}
 async function sbBoot(){S.mode='sb-loading';
   const hp=new URLSearchParams(location.hash.slice(1)),he=hp.get('error_code')||hp.get('error');
   try{if(!window.supabase)await loadJs(SUPA_JS)}catch(e){SB={pending:new Map()};sbBlank('sb-error');return}
@@ -915,41 +919,50 @@ async function sbCopyLocal(btn){const L=localPlan();btn.disabled=true;btn.textCo
   catch(e){btn.disabled=false;btn.textContent='Add to the shared plan';sbErr(e)}}
 function vAuth(){const u=SB&&SB.user,L=localPlan();
   if(S.mode==='sb-error')return`<div class="welcome"><h2>Can't reach the shared plan</h2><p>Check your internet connection and try again. Your plan is safe.</p><div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" data-act="sb-retry">Try again</button></div></div>`;
-  if(S.mode==='noplan')return`<div class="welcome"><h2>You're signed in</h2><p>Signed in as <b>${esc(u&&u.email)}</b>, but this email isn't part of a wedding plan yet. If someone in the family already started one, ask them to invite this email address from "Family &amp; sign-in", then tap Check again.</p>
+  if(S.mode==='noplan')return`<div class="welcome"><h2>You're signed in</h2><p>Signed in as <b>${esc(uname(u&&u.email))}</b>, but you aren't part of a wedding plan yet. If someone in the family already started one, ask them to invite the username <b>${esc(uname(u&&u.email))}</b> from "Family &amp; sign-in", then tap Check again.</p>
     <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="sb-retry">Check again</button><button class="btn p" data-act="sb-create">Start a new shared plan</button><button class="btn" data-act="sb-signout">Sign out</button></div>
     ${L.n?`<p class="hint">This device has ${esc(localSummary(L))} saved from before. Starting a new plan copies them into it.</p>`:''}</div>`;
-  if(S.sent)return`<div class="welcome"><h2>Check your email</h2><p>We sent a sign-in link to <b>${esc(S.sent)}</b>. Open it on this phone or computer and you'll come straight back here, signed in. It can take a minute, so check Spam too.</p>
-    <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="sb-again">Use a different email</button></div></div>`;
-  return`<div class="welcome"><h2>Sign in to the wedding plan</h2><p>The plan is shared with the family. Enter your email and we'll send you a link to sign in. No password needed, and you stay signed in on this device.</p>
-    <form id="sb-signin" class="addrow" style="width:100%;max-width:560px"><input id="sb-email" type="email" name="email" required autocomplete="email" inputmode="email" placeholder="you@example.com" aria-label="Your email"><button class="btn p" type="submit">Email me a link</button></form>
-    ${SUPA.google?'<button class="btn" data-act="sb-google">Continue with Google</button>':''}</div>`}
-async function sbSignin(form){const email=norm(new FormData(form).get('email')).toLowerCase(),b=form.querySelector('button');if(!email)return;b.disabled=true;b.textContent='Sending…';
-  const{error}=await SB.c.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
-  if(error){b.disabled=false;b.textContent='Email me a link';toast(error.status===429||/rate|security purposes/i.test(error.message)?'Too many sign-in emails just now. Wait a few minutes and try again.':'Could not send the email. Check the address and try again.');return}
-  S.sent=email;render()}
+  const up=!!S.signup;
+  return`<div class="welcome"><h2>${up?'Create your account':'Sign in to the wedding plan'}</h2><p>${up?'Pick a username and password. Use the username the family invited, and you\'ll see the plan straight away.':'The plan is shared with the family. Sign in with your username and password. You stay signed in on this device.'}</p>
+    <form id="sb-signin" class="addrow" style="width:100%;max-width:560px" autocomplete="on"><input id="sb-user" name="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Username" aria-label="Username"><input id="sb-pass" type="password" name="password" required minlength="6" autocomplete="${up?'new-password':'current-password'}" placeholder="Password${up?' (6 or more characters)':''}" aria-label="Password"><button class="btn p" type="submit">${up?'Create account':'Sign in'}</button></form>
+    <p class="hint">${up?'Already have an account?':'New here?'} <button type="button" class="btn s" data-act="sb-mode">${up?'Sign in instead':'Create an account'}</button></p></div>`}
+async function sbSignin(form){const f=new FormData(form),name=norm(f.get('username')).toLowerCase(),password=String(f.get('password')||''),up=!!S.signup,b=form.querySelector('button[type=submit]');
+  if(!UNAME.test(name)){toast('Usernames are 3 to 30 letters or numbers (dots, dashes and underscores are fine too), with no spaces.');return}
+  if(password.length<6){toast('Use a password with at least 6 characters.');return}
+  b.disabled=true;const lab=b.textContent;b.textContent=up?'Creating…':'Signing in…';
+  const r=up?await SB.c.auth.signUp({email:toEmail(name),password}):await SB.c.auth.signInWithPassword({email:toEmail(name),password});
+  b.disabled=false;b.textContent=lab;const e=r.error,c=e&&(e.code||'');
+  if(e){toast(c==='invalid_credentials'?'Wrong username or password.':c==='user_already_exists'?'That username is already taken. Sign in instead, or pick another.':c==='weak_password'?'Choose a longer or stronger password.':c==='signup_disabled'?'New accounts are turned off in Supabase.':c==='email_not_confirmed'?'This account isn\'t active yet. Turn off "Confirm email" in Supabase, then try again.':c==='over_request_rate_limit'||e.status===429?'Too many tries. Wait a minute and try again.':'Could not sign in. Check your connection and try again.');return}
+  if(up&&!r.data.session)toast('Account created, but Supabase is waiting for an email confirmation. Turn off "Confirm email" in Supabase, then sign in.')}
+async function sbPassword(btn,inp){const pw=String(inp.value||'');if(pw.length<6){toast('Use a password with at least 6 characters.');return}
+  btn.disabled=true;const{error}=await SB.c.auth.updateUser({password:pw});btn.disabled=false;
+  if(error){toast(error.code==='same_password'?'That is already your password.':error.code==='weak_password'?'Choose a longer or stronger password.':'Could not change the password. Try again.');return}
+  inp.value='';toast('Password changed')}
 function memRow(x,own,me){const self=x.user_id===me;
-  return`<li class="mem"><span class="em">${esc(x.email||'')}${self?' <span class="chip">You</span>':''}</span>${own&&!self&&x.role!=='owner'?`<select data-sbrole="${esc(x.user_id)}" aria-label="Access for ${esc(x.email)}">${['editor','viewer'].map(r=>`<option value="${r}" ${r===x.role?'selected':''}>${ROLES[r]}</option>`).join('')}</select><button type="button" class="btn s" data-sbrm="${esc(x.user_id)}">Remove</button>`:`<span class="chip">${ROLES[x.role]||esc(x.role)}</span>`}</li>`}
+  return`<li class="mem"><span class="em">${esc(uname(x.email))}${self?' <span class="chip">You</span>':''}</span>${own&&!self&&x.role!=='owner'?`<select data-sbrole="${esc(x.user_id)}" aria-label="Access for ${esc(uname(x.email))}">${['editor','viewer'].map(r=>`<option value="${r}" ${r===x.role?'selected':''}>${ROLES[r]}</option>`).join('')}</select><button type="button" class="btn s" data-sbrm="${esc(x.user_id)}">Remove</button>`:`<span class="chip">${ROLES[x.role]||esc(x.role)}</span>`}</li>`}
 function shareForm(){const u=SB.user,own=SB.role==='owner',L=localPlan(),link=location.origin+location.pathname;
   openSheet({title:'Family & sign-in',noSave:true,body:
-   `<p class="hint" style="font-size:15px">Signed in as <b>${esc(u.email)}</b> (${esc(ROLES[SB.role]||SB.role)}). Changes anyone makes show up for everyone right away.</p>
+   `<p class="hint" style="font-size:15px">Signed in as <b>${esc(uname(u.email))}</b> (${esc(ROLES[SB.role]||SB.role)}). Changes anyone makes show up for everyone right away.</p>
     <div class="sec"><h3>People in this plan</h3></div><ul class="list" id="sb-mem" style="grid-column:1/-1"><li class="hint">Loading…</li></ul>
-    ${own?`<div class="sec"><h3>Invite family</h3></div><p class="hint">Add their email, then send them the app link. They sign in with that email and join this plan.</p>
-     <div class="addrow"><input type="email" id="sb-inv" placeholder="Their email" aria-label="Email to invite" autocomplete="off"><select id="sb-inv-role" aria-label="Access">${['editor','viewer'].map(r=>`<option value="${r}">${ROLES[r]}</option>`).join('')}</select><button type="button" class="btn p" id="sb-inv-add">Invite</button></div>
-     <div class="addrow"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Our wedding plan: '+link+'\nSign in with your email to see and update it.')}">Send app link on WhatsApp</a></div>`:''}
+    ${own?`<div class="sec"><h3>Invite family</h3></div><p class="hint">Choose a username for them and invite it, then send them the app link. They tap "Create an account", use that username and a password of their own, and join this plan.</p>
+     <div class="addrow"><input id="sb-inv" placeholder="Their username, e.g. ravi" aria-label="Username to invite" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><select id="sb-inv-role" aria-label="Access">${['editor','viewer'].map(r=>`<option value="${r}">${ROLES[r]}</option>`).join('')}</select><button type="button" class="btn p" id="sb-inv-add">Invite</button></div>
+     <div class="addrow"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Our wedding plan: '+link+'\nTap "Create an account" and use the username I gave you, with a password of your own.')}">Send app link on WhatsApp</a></div>`:''}
     ${!S.ro&&L.n?`<div class="sec"><h3>Plan saved on this device</h3></div><p class="hint">This browser still has ${esc(localSummary(L))} from before sharing. Add anything that isn't in the shared plan yet. Nothing already shared is changed.</p><div class="addrow"><button type="button" class="btn" id="sb-copy">Add to the shared plan</button></div>`:''}
+    <div class="sec"><h3>Your password</h3></div><div class="addrow"><input type="password" id="sb-pw" placeholder="New password" aria-label="New password" autocomplete="new-password" minlength="6"><button type="button" class="btn" id="sb-pw-go">Change password</button></div>
     <div class="addrow" style="margin-top:8px"><button type="button" class="btn" data-act="sb-signout">Sign out</button></div>`,
    init:b=>{const list=$('#sb-mem',b);
     const load=async()=>{const[m,i]=await Promise.all([SB.c.from('plan_members').select('user_id,email,role').eq('plan_id',SB.plan).order('added_at'),own?SB.c.from('plan_invites').select('email,role').eq('plan_id',SB.plan).order('created_at'):{data:[]}]);
       if(!list.isConnected)return;if(m.error){list.innerHTML='<li class="hint">Could not load. Check your connection.</li>';return}
-      list.innerHTML=m.data.map(x=>memRow(x,own,u.id)).join('')+(i.data||[]).map(x=>`<li class="mem"><span class="em">${esc(x.email)}</span><span class="chip">Invited, ${esc(ROLES[x.role].toLowerCase())}</span><button type="button" class="btn s" data-sbun="${esc(x.email)}">Cancel</button></li>`).join('')};
+      list.innerHTML=m.data.map(x=>memRow(x,own,u.id)).join('')+(i.data||[]).map(x=>`<li class="mem"><span class="em">${esc(uname(x.email))}</span><span class="chip">Invited, ${esc(ROLES[x.role].toLowerCase())}</span><button type="button" class="btn s" data-sbun="${esc(x.email)}">Cancel</button></li>`).join('')};
     load();
     list.addEventListener('change',async e=>{const s=e.target.closest('[data-sbrole]');if(!s)return;const{error}=await SB.c.from('plan_members').update({role:s.value}).match({plan_id:SB.plan,user_id:s.dataset.sbrole});if(error)sbErr(error);else toast('Access updated');load()});
     list.addEventListener('click',async e=>{const r=e.target.closest('[data-sbrm]'),c=e.target.closest('[data-sbun]');
       if(r){r.disabled=true;const{error}=await SB.c.from('plan_members').delete().match({plan_id:SB.plan,user_id:r.dataset.sbrm});if(error)sbErr(error);else toast('Removed from the plan');load()}
       if(c){c.disabled=true;const{error}=await SB.c.from('plan_invites').delete().match({plan_id:SB.plan,email:c.dataset.sbun});if(error)sbErr(error);load()}});
-    const add=$('#sb-inv-add',b);if(add)add.addEventListener('click',async()=>{const em=norm($('#sb-inv',b).value).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Enter an email address.');return}
+    const add=$('#sb-inv-add',b);if(add)add.addEventListener('click',async()=>{const nm=norm($('#sb-inv',b).value).toLowerCase(),em=toEmail(nm);if(!UNAME.test(nm)){toast('Usernames are 3 to 30 letters or numbers (dots, dashes and underscores are fine too), with no spaces.');return}
       add.disabled=true;const{error}=await SB.c.from('plan_invites').insert({plan_id:SB.plan,email:em,role:$('#sb-inv-role',b).value});add.disabled=false;
-      if(error&&error.code==='23505'){toast(em+' is already invited.');return}if(error){sbErr(error);return}$('#sb-inv',b).value='';toast('Invited '+em+'. Send them the app link.');load()});
+      if(error&&error.code==='23505'){toast(nm+' is already invited.');return}if(error){sbErr(error);return}$('#sb-inv',b).value='';toast('Invited '+nm+'. Send them the app link.');load()});
+    const pw=$('#sb-pw-go',b);pw.addEventListener('click',()=>sbPassword(pw,$('#sb-pw',b)));
     const cp=$('#sb-copy',b);if(cp)cp.addEventListener('click',()=>sbCopyLocal(cp))}})}
 document.addEventListener('submit',e=>{if(e.target.id==='sb-signin'){e.preventDefault();sbSignin(e.target)}});
 
